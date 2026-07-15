@@ -1,0 +1,9 @@
+solver,heuristic,size,win_tile,depth,weights,won,moves,final_score,best_tile,h_calls,time_s,status
+solve_det,mcd,4,256,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,144,1836,256,8270,0.173,ok
+solve_greedy_h,mcd,4,256,4,,1,170,2020,256,23748,0.911,ok
+solve_det,mcd,4,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,278,4204,512,56938,1.194,ok
+solve_greedy_h,mcd,4,512,4,,1,300,4320,512,44936,1.776,ok
+solve_det,mcd,4,1024,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,532,9292,1024,574898,12.32,ok
+solve_greedy_h,mcd,4,1024,4,,1,559,9448,1024,85441,3.356,ok
+solve_det,mcd,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,1058,20680,2048,1040231,21.79,ok
+solve_greedy_h,mcd,4,2048,4,,1,1077,20792,2048,164945,6.57,ok

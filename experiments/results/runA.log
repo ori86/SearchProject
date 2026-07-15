@@ -1,0 +1,11 @@
+[17:46:23] === suite compare ===
+[17:46:23] compare det  s=2 h=mcd: ok won=1 t=0.001s nodes=62
+[17:46:23] compare grd4 s=2 h=mcd: ok won=1 t=0.006s nodes=144
+[17:46:23] compare det  s=2 h=mcd_dist: ok won=1 t=0.002s nodes=151
+[17:46:23] compare grd4 s=2 h=mcd_dist: ok won=1 t=0.005s nodes=196
+[17:46:23] compare det  s=2 h=null: ok won=1 t=0.002s nodes=128
+[17:46:23] compare grd4 s=2 h=null: ok won=0 t=0.003s nodes=130
+[17:46:23] compare det  s=3 h=mcd: ok won=0 t=0.106s nodes=6606
+[17:46:24] compare grd4 s=3 h=mcd: ok won=0 t=0.777s nodes=23398
+[17:46:24] compare det  s=3 h=mcd_dist: ok won=0 t=0.38s nodes=18624
+[17:46:25] compare grd4 s=3 h=mcd_dist: ok won=0 t=0.835s nodes=23005

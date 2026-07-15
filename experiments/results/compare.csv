@@ -1,0 +1,19 @@
+solver,heuristic,size,win_tile,depth,weights,won,moves,final_score,best_tile,h_calls,time_s,status
+solve_det,mcd,2,16,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,10,52,16,62,0.001,ok
+solve_greedy_h,mcd,2,16,4,,1,10,52,16,144,0.006,ok
+solve_det,mcd_dist,2,16,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,10,52,16,151,0.002,ok
+solve_greedy_h,mcd_dist,2,16,4,,1,10,52,16,196,0.005,ok
+solve_det,null,2,16,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,10,52,16,128,0.002,ok
+solve_greedy_h,null,2,16,4,,0,5,8,4,130,0.003,ok
+solve_det,mcd,3,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,140,1396,128,6606,0.111,ok
+solve_greedy_h,mcd,3,512,4,,0,257,3088,256,23398,0.776,ok
+solve_det,mcd_dist,3,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,242,2912,256,18624,0.369,ok
+solve_greedy_h,mcd_dist,3,512,4,,0,257,3088,256,23005,0.815,ok
+solve_det,null,3,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,35,timeout
+solve_greedy_h,null,3,512,4,,0,31,140,16,2864,0.084,ok
+solve_det,mcd,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,1058,20680,2048,1040231,20.916,ok
+solve_greedy_h,mcd,4,2048,4,,1,1077,20792,2048,164945,6.638,ok
+solve_det,mcd_dist,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,35,timeout
+solve_greedy_h,mcd_dist,4,2048,4,,1,1068,20724,2048,148763,6.216,ok
+solve_det,null,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,35,timeout
+solve_greedy_h,null,4,2048,4,,0,187,1676,128,25511,0.928,ok

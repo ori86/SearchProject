@@ -1,0 +1,181 @@
+from __future__ import annotations
+import random
+from enum import Enum
+
+
+class Action(Enum):
+    UP = 0
+    DOWN = 1
+    LEFT = 2
+    RIGHT = 3
+
+
+class Game2048:
+    """Headless 2048 engine — fully solver-friendly.
+
+    Designed for rapid tree search:
+      • clone()             – O(n) copy, no re-initialization
+      • step(action)        – mutates in-place, returns bool (board changed?)
+      • available_actions() – only actions that change the board
+      • get_board()         – immutable snapshot (tuple-of-tuples hash key)
+    """
+
+    SIZE: int = 4        # default; overridden per-instance
+    WIN_TILE: int = 2048 # default; scales with board size
+
+    _WIN_BY_SIZE: dict[int, int] = {2: 16, 3: 512, 4: 2048}
+
+    def __init__(self, size: int = 4, deterministic: bool = False) -> None:
+        self.SIZE     = size
+        self.WIN_TILE = self._WIN_BY_SIZE.get(size, 2048)
+        self.board: list[list[int]] = [[0] * self.SIZE for _ in range(self.SIZE)]
+        self.score: int = 0
+        self.best_tile: int = 0
+        self.won: bool = False
+        self.game_over: bool = False
+        self.last_spawn: tuple[int, int] | None = None
+        self.deterministic: bool = deterministic
+        self._spawn_tile()
+        if not deterministic:
+            # DET2048 starts with a single 2 in (0,0); standard starts with two tiles
+            self._spawn_tile()
+
+    # ── public API ────────────────────────────────────────────────────────
+
+    def clone(self) -> Game2048:
+        """Shallow-copy each row — safe for tree search, avoids deepcopy overhead."""
+        new = Game2048.__new__(Game2048)
+        new.board = [row[:] for row in self.board]
+        new.score = self.score
+        new.best_tile = self.best_tile
+        new.won = self.won
+        new.game_over = self.game_over
+        new.last_spawn = self.last_spawn
+        new.deterministic = self.deterministic
+        new.SIZE      = self.SIZE
+        new.WIN_TILE  = self.WIN_TILE
+        return new
+
+    def step(self, action: Action) -> bool:
+        """Apply *action*; return True iff the board changed."""
+        if self.game_over:
+            return False
+
+        snapshot = [row[:] for row in self.board]
+
+        match action:
+            case Action.LEFT:  self._slide_left()
+            case Action.RIGHT: self._slide_right()
+            case Action.UP:    self._slide_up()
+            case Action.DOWN:  self._slide_down()
+
+        changed = self.board != snapshot
+        if changed:
+            self._spawn_tile()
+            self.best_tile = self._max_tile()
+            if not self.won and self.best_tile >= self.WIN_TILE:
+                self.won = True
+            self.game_over = not self._has_moves()
+
+        return changed
+
+    def available_actions(self) -> list[Action]:
+        """Return only the actions that would change the board."""
+        return [a for a in Action if self.clone().step(a)]
+
+    def get_board(self) -> tuple[tuple[int, ...], ...]:
+        """Immutable snapshot — convenient as a transposition-table key."""
+        return tuple(tuple(row) for row in self.board)
+
+    def __str__(self) -> str:
+        lines = [" ".join(f"{v:5d}" if v else "    ." for v in row)
+                 for row in self.board]
+        return "\n".join(lines) + f"\nScore: {self.score}"
+
+    # ── internals ─────────────────────────────────────────────────────────
+
+    def _spawn_tile(self) -> None:
+        if self.deterministic:
+            # DET2048: place a 2 in the top-right-most empty cell
+            # (row 0 col S-1 first, then right→left across each row, top→bottom)
+            for r in range(self.SIZE):
+                for c in range(self.SIZE - 1, -1, -1):
+                    if self.board[r][c] == 0:
+                        self.board[r][c] = 2
+                        self.last_spawn = (r, c)
+                        return
+            self.last_spawn = None
+        else:
+            empty = [(r, c) for r in range(self.SIZE) for c in range(self.SIZE)
+                     if self.board[r][c] == 0]
+            if empty:
+                r, c = random.choice(empty)
+                self.board[r][c] = 4 if random.random() < 0.1 else 2
+                self.last_spawn = (r, c)
+            else:
+                self.last_spawn = None
+
+    @staticmethod
+    def _merge(row: list[int]) -> tuple[list[int], int]:
+        """Compress and merge one row leftward; return (new_row, score_delta)."""
+        tiles = [t for t in row if t]
+        pts = 0
+        out: list[int] = []
+        i = 0
+        while i < len(tiles):
+            if i + 1 < len(tiles) and tiles[i] == tiles[i + 1]:
+                val = tiles[i] << 1          # tiles[i] * 2
+                out.append(val)
+                pts += val
+                i += 2
+            else:
+                out.append(tiles[i])
+                i += 1
+        out += [0] * (len(row) - len(out))
+        return out, pts
+
+    def _slide_left(self) -> None:
+        for r in range(self.SIZE):
+            self.board[r], pts = self._merge(self.board[r])
+            self.score += pts
+
+    def _slide_right(self) -> None:
+        for r in range(self.SIZE):
+            rev, pts = self._merge(self.board[r][::-1])
+            self.board[r] = rev[::-1]
+            self.score += pts
+
+    def _slide_up(self) -> None:
+        for c in range(self.SIZE):
+            col = [self.board[r][c] for r in range(self.SIZE)]
+            merged, pts = self._merge(col)
+            for r in range(self.SIZE):
+                self.board[r][c] = merged[r]
+            self.score += pts
+
+    def _slide_down(self) -> None:
+        for c in range(self.SIZE):
+            col = [self.board[r][c] for r in range(self.SIZE)]
+            merged, pts = self._merge(col[::-1])
+            merged = merged[::-1]
+            for r in range(self.SIZE):
+                self.board[r][c] = merged[r]
+            self.score += pts
+
+    def _max_tile(self) -> int:
+        return max(
+            self.board[r][c]
+            for r in range(self.SIZE) for c in range(self.SIZE)
+        )
+
+    def _has_moves(self) -> bool:
+        """True if at least one action would change the board."""
+        for r in range(self.SIZE):
+            for c in range(self.SIZE):
+                if self.board[r][c] == 0:
+                    return True
+                if c + 1 < self.SIZE and self.board[r][c] == self.board[r][c + 1]:
+                    return True
+                if r + 1 < self.SIZE and self.board[r][c] == self.board[r + 1][c]:
+                    return True
+        return False

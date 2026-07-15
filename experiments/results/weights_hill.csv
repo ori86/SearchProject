@@ -1,0 +1,4 @@
+solver,heuristic,size,win_tile,depth,weights,won,moves,final_score,best_tile,h_calls,time_s,status
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 2, ""LEFT"": 8, ""RIGHT"": 1}",0,0,0,0,-1,20,timeout
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 16, ""RIGHT"": 1}",0,0,0,0,-1,20,timeout
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 8, ""RIGHT"": 2}",0,0,0,0,-1,20,timeout

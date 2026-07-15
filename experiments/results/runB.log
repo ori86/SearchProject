@@ -1,0 +1,6 @@
+[17:46:50] === suite depth ===
+[17:46:50] depth s=3 h=mcd d=1: ok won=0 tile=32 t=0.004s
+[17:46:50] depth s=3 h=mcd d=2: ok won=0 tile=64 t=0.019s
+[17:46:50] depth s=3 h=mcd d=3: ok won=0 tile=128 t=0.1s
+[17:46:51] depth s=3 h=mcd d=4: ok won=0 tile=256 t=0.795s
+[17:46:54] depth s=3 h=mcd d=5: ok won=1 tile=512 t=2.453s
