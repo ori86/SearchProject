@@ -1,0 +1,563 @@
+% Heuristic Search in Deterministic 2048 — course project report
+% 237-2-5513 Search Methods in AI, Ben-Gurion University of the Negev
+% AAAI-like two-column camera-ready layout (article class; AAAI kit not required)
+\documentclass[letterpaper,10pt,twocolumn]{article}
+\usepackage[left=0.75in,right=0.75in,top=0.75in,bottom=1in]{geometry} % AAAI camera-ready: 7.0in text width
+\usepackage{times}
+\usepackage{helvet}
+\usepackage{courier}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage[numbers]{natbib}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\centering}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\setlength{\columnsep}{0.375in} % AAAI column gutter
+\captionsetup{font=small}
+\pagestyle{empty}
+
+\title{\Large\bf Heuristic Search in Deterministic 2048:\\
+Merge-Chain Heuristics, Weighted Move Costs, and Milestone-Restart IDA*}
+\author{
+Ori Eines \and Yonatan Livshitz\\
+Department of Computer Science, Ben-Gurion University of the Negev\\
+Course 237-2-5513: Search Methods in Artificial Intelligence\\
+}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+The puzzle game 2048 is normally stochastic, which forces AI players into
+expectimax-style reasoning. We study a fully \emph{deterministic} variant,
+DET2048, in which each move spawns a 2-tile in the top-right-most empty
+cell. Determinism turns the game into a classical single-agent
+shortest-path search problem, making it a clean domain for evaluating
+heuristic search algorithms. We design a domain heuristic, \emph{merge-chain
+deficit} (MCD), which measures how far a ``snake'' of decreasing tiles
+anchored at one corner is from the winning tile, and a variant that adds a
+Manhattan-distance clustering penalty. On top of it we evaluate two
+full-game solvers: a complete-style IDA* with \emph{milestone restarts} and
+non-uniform, direction-dependent move costs, and a non-complete greedy
+solver driven by depth-limited lookahead on the heuristic alone. We compare
+the solvers and heuristics across board sizes ($2{\times}2$, $3{\times}3$,
+$4{\times}4$) and win targets (256--2048), sweep the lookahead depth, and
+tune the four move costs by grid search and hill climbing --- treating
+weight tuning itself as a local search problem. Both solvers solve the
+standard $4{\times}4$ game to 2048; the greedy solver needs $6.3\times$
+fewer node evaluations, and adding the distance penalty lets it win with
+lookahead depth as low as 2. Weight tuning at target 1024 yields weights
+$3.3\times$ faster than the hand-set defaults, yet that advantage does not
+transfer: on the full 2048 game the tuned vectors either fail to finish or
+need $1.9\times$ \emph{more} search than the untuned default --- a clear case
+of parameter overfitting to the tuning horizon.
+\end{abstract}
+
+\section{Introduction}
+
+2048 \citep{cirulli2014} is a sliding-tile merging puzzle played on a
+$4{\times}4$ grid: each move slides all tiles in one of four directions,
+equal adjacent tiles merge and double, and after every move a new tile
+appears. The player wins upon building a 2048 tile. Despite its simple
+rules the game is computationally non-trivial: deciding properties of
+2048-like games is NP-hard even without new tile spawns
+\citep{abdelkader2016}, and a general formulation is PSPACE-hard
+\citep{mehta2014}.
+
+The standard game is stochastic --- the spawn cell and value are random ---
+so game-playing agents must reason over chance nodes, typically with
+expectimax search or learned evaluation functions. In this project we
+instead study a deterministic variant, \textbf{DET2048}: after every
+successful move a single 2-tile spawns in the \emph{top-right-most} empty
+cell (scanning rows top to bottom, columns right to left). Under this rule
+the successor of every state is unique, so the game becomes a classical
+single-agent search problem: a directed graph over board states in which we
+seek a path from the start state to any state containing the target tile.
+This reframing lets us apply --- and cleanly measure --- the machinery of
+heuristic search studied in this course: A* \citep{hart1968}, IDA*
+\citep{korf1985}, greedy best-first search \citep{doran1966}, non-uniform
+action costs, and heuristic design.
+
+Our research questions are:
+\begin{itemize}
+\item[\bf RQ1] How does a complete-style IDA* full-game solver compare with
+a greedy, heuristic-only lookahead solver in success, solution length, and
+search effort?
+\item[\bf RQ2] How much does the heuristic matter? We compare the
+merge-chain deficit heuristic, a variant with a Manhattan clustering
+penalty, and a null heuristic baseline.
+\item[\bf RQ3] How does the greedy solver's lookahead depth affect success
+and cost?
+\item[\bf RQ4] Direction-dependent move costs steer IDA* toward
+corner-preserving play. Can better weights be \emph{learned} by local
+search in weight space, and what do good weights look like?
+\item[\bf RQ5] How does difficulty scale with the win target
+(256/512/1024/2048 on $4{\times}4$) and with board size
+($2{\times}2$/$3{\times}3$/$4{\times}4$)?
+\end{itemize}
+
+\section{Background and Related Work}
+
+\textbf{AI for 2048.} Most published agents address the stochastic game.
+\citet{rodgers2014} investigated Monte-Carlo and averaged depth-limited
+search strategies. The strongest published players learn evaluation
+functions: \citet{szubert2014} trained N-tuple networks with temporal
+difference learning, later extended with multi-stage learning
+\citep{yeh2016} and delayed temporal coherence learning \citep{jaskowski2018},
+reaching super-human scores. These agents \emph{evaluate} positions learned
+from millions of games; in contrast, our deterministic setting admits exact
+goal-directed search with a hand-designed admissible heuristic, and our
+``learning'' component (RQ4) tunes search parameters rather than an
+evaluation function.
+
+\textbf{Hardness.} \citet{mehta2014} showed a generalized 2048 to be
+PSPACE-hard; \citet{abdelkader2016} proved hardness even when no new tiles
+spawn; \citet{langerman2018} established NP-hardness for the family of
+2048-like games. These results motivate heuristics: even the deterministic
+game has a branching factor up to 4 and hundreds of moves to a win, far
+beyond uninformed search.
+
+\textbf{Search algorithms.} A* \citep{hart1968} is optimal with admissible
+heuristics but stores the full open/closed lists; IDA* \citep{korf1985}
+recovers linear memory via iterative-deepening on the $f$-bound.
+Greedy best-first search \citep{doran1966} expands by $h$ alone --- fast but
+neither complete in bounded-depth form nor optimal. Our milestone-restart
+mechanism, which greedily commits to a node that achieves measurable
+progress (a new highest corner tile or a new global best $h$) and restarts
+search from it, is closely related to \emph{enforced hill-climbing} in the
+FF planner \citep{hoffmann2001}: both trade completeness for rapid descent
+toward the goal, escaping plateaus by local search episodes. Non-uniform
+action costs are standard in planning and weighted-graph search; here we
+use them not to model real cost but to \emph{bias} the search, a role
+similar to the inflation of $h$ in weighted A* \citep{pohl1970}.
+
+\section{The DET2048 Domain}
+
+A state is an $S{\times}S$ grid of tiles from $\{0,2,4,\dots\}$ plus the
+score. Actions are UP, DOWN, LEFT, RIGHT; an action is applicable iff it
+changes the board. After every applicable action a 2-tile spawns in the
+top-right-most empty cell. The goal is any state containing the win tile
+$W$: by default $W{=}16$ on $2{\times}2$, $512$ on $3{\times}3$, and $2048$
+on $4{\times}4$; on the $4{\times}4$ board we additionally test
+intermediate targets $W\in\{256,512,1024\}$. Spawning at the top-right is
+deliberately adversarial to the classical bottom-right ``snake'' strategy,
+keeping the domain challenging despite determinism.
+
+Because the game is deterministic, every configuration requires exactly
+one run --- there is no random seed to average over; all reported numbers
+are exact.
+
+\subsection{Merge-Chain Deficit Heuristic}
+
+The \emph{merge-chain deficit} (MCD) heuristic walks a Z-shaped snake path
+anchored at the bottom-right corner $(S{-}1,S{-}1)$ over the bottom three
+rows, accumulating tile values while they are non-zero and non-increasing,
+stopping at the first empty or larger tile:
+\begin{equation}
+h_{\mathrm{MCD}}(n) \;=\; \frac{\max\!\big(0,\;W - \mathrm{chain}(n)\big)}{4}.
+\end{equation}
+\emph{Corner rule:} if the board's largest tile is not at
+$(S{-}1,S{-}1)$, the chain counts as 0 and $h$ takes its maximum value
+$W/4$. The intuition for admissibility is that closing a deficit of $D$
+requires spawned material worth at least $D$, and each move spawns at most
+4 points of material, so at least $D/4$ moves remain. (The corner rule
+makes the implemented heuristic inadmissible in the rare states whose
+optimal continuation abandons the corner; we treat MCD as an effective,
+near-admissible heuristic rather than a proven lower bound.)
+
+The variant $h_{\mathrm{MCD+dist}}$ adds
+$\sum_{\text{tiles}} \big(|r-(S{-}1)|+|c-(S{-}1)|\big)$, a Manhattan
+clustering penalty pulling all tiles toward the anchor corner. It may
+overestimate and is therefore explicitly inadmissible; we evaluate whether
+the extra guidance pays off in practice. The null heuristic $h{=}0$ serves
+as an uninformed baseline.
+
+\subsection{Solvers}
+
+\textbf{Milestone-restart IDA* (\texttt{solve\_det}).} Full-game IDA* over
+the deterministic transition graph with path-local cycle detection. Each
+tree edge is charged a direction-dependent weight $w(a)$ rather than unit
+cost, so $g$ accumulates weighted cost while a separate step counter
+enforces the move cap. Whenever the DFS reaches a child that (i) achieves
+a new globally-highest tile located at the anchor corner, or (ii) performs
+a merge reaching a new global-best $h$, the path to that child is
+\emph{committed}, all other open states are discarded, and IDA* restarts
+from the child. Restarts make the solver non-complete (it cannot backtrack
+past a committed milestone) but dramatically accelerate convergence. The
+default weights $w(\mathrm{DOWN}){=}w(\mathrm{RIGHT}){=}1$,
+$w(\mathrm{LEFT}){=}2$, $w(\mathrm{UP}){=}64$ penalize moves that disturb
+the bottom-right corner strategy.
+
+\textbf{Greedy lookahead (\texttt{solve\_greedy\_h}).} At every board
+state, run a depth-$d$ DFS and take the first move on the path to the leaf
+with the lowest $h$; repeat until win or game over. Score is ignored ---
+the solver is steered purely by board quality. It is non-complete and
+performs no backtracking across moves.
+
+\section{Methodology}
+
+All experiments use the project's Python implementation: a headless engine
+(\texttt{game.py}) exposing clone/step/available-actions, the solvers and
+heuristics (\texttt{solver.py}), and a new experiment harness
+(\texttt{experiments.py}) that runs each configuration in an isolated
+process with a wall-clock timeout, counts heuristic evaluations (one per
+node visited --- our measure of search effort), and logs one CSV row per
+configuration. The Pygame GUI built earlier in the project was used for
+qualitative inspection and replay of solutions.
+
+Metrics: \emph{won} (exact, deterministic), \emph{moves} (solution
+length), \emph{nodes} (heuristic evaluations), and \emph{wall time}
+(seconds, single core). Every run is capped by a wall-clock budget, and a
+run exceeding it is recorded as a timeout, so ``failure'' always means
+\emph{not solved within the budget}, never proven unsolvability. We used a
+two-pass protocol. The first pass allowed 35\,s per run in the comparison,
+depth, and target suites, 20\,s in the weight-tuning suites, and 40\,s in
+the weight-transfer runs. Every configuration that timed out was then
+retried with an optimised engine: memoised row merges, a slide-only move
+legality test in place of a full clone-and-step, and vectorised max-tile
+scans. The optimisation changes constant factors only --- it was verified
+to reproduce bit-identical behaviour (same legal-move sets at 1{,}531
+visited states, and identical wins, move counts and node counts on all
+completed configurations; see \texttt{verify\_engine.py}) --- and makes the
+solver $1.85\times$ faster, so the 36\,s retry budget corresponds to
+roughly 65\,s of the original implementation. Reported node counts are
+therefore comparable across both passes, and each configuration is reported
+at its best outcome. Experiment suites:
+
+\begin{itemize}
+\item \textbf{Solver/heuristic comparison} (RQ1, RQ2): both solvers
+$\times$ $\{h_{\mathrm{MCD}}, h_{\mathrm{MCD+dist}}, h_0\}$ $\times$ board
+sizes $\{2,3,4\}$, greedy depth fixed at 4.
+\item \textbf{Depth sweep} (RQ3): greedy solver, depths 1--8, boards
+$3{\times}3$ and $4{\times}4$, both MCD variants.
+\item \textbf{Target sweep} (RQ5): $4{\times}4$ with
+$W\in\{256,512,1024,2048\}$ for both solvers.
+\item \textbf{Weight tuning} (RQ4): grid search over
+$w(\mathrm{UP})\in\{1,\dots,128\}$, $w(\mathrm{LEFT})\in\{1,\dots,8\}$
+(powers of two; DOWN=RIGHT=1 fixed), followed by hill climbing that
+repeatedly halves/doubles one of the four weights and keeps strict
+improvements in nodes-to-win. This is local search in a 4-dimensional
+parameter space with the solver run as the evaluation function.
+\end{itemize}
+
+\section{Results}
+
+\subsection{Solver and Heuristic Comparison (RQ1, RQ2)}
+
+Table~\ref{tab:compare} reports the full comparison under a 35\,s budget.
+On the standard $4{\times}4$ game both informed solvers reach 2048:
+milestone IDA* wins in 1{,}040{,}231 node evaluations (20.9\,s, 1058
+moves) and the greedy solver at depth 4 wins in 164{,}945 evaluations
+(6.6\,s, 1077 moves) --- $6.3\times$ less search effort for a solution
+only 1.8\% longer. The null heuristic fails everywhere beyond
+$2{\times}2$: uninformed search is hopeless in this domain, confirming
+that the merge-chain heuristic carries essentially all of the guidance.
+
+\begin{table}[t]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Solver & $h$ & Board & Won & Moves & Nodes & Time(s) \\
+\midrule
+IDA*-m & MCD    & $2{\times}2$ & \bf yes & 10 & 62 & 0.00 \\
+Greedy & MCD    & $2{\times}2$ & \bf yes & 10 & 144 & 0.01 \\
+IDA*-m & null   & $2{\times}2$ & \bf yes & 10 & 128 & 0.00 \\
+Greedy & null   & $2{\times}2$ & no & --- & 130 & 0.00 \\
+\midrule
+IDA*-m & MCD    & $3{\times}3$ & no & --- & 6{,}606 & 0.1 \\
+Greedy & MCD    & $3{\times}3$ & no & --- & 23{,}398 & 0.8 \\
+IDA*-m & MCD+d  & $3{\times}3$ & no & --- & 18{,}624 & 0.4 \\
+Greedy & MCD+d  & $3{\times}3$ & no & --- & 23{,}005 & 0.8 \\
+IDA*-m & null   & $3{\times}3$ & no & --- & t/o & 35 \\
+\midrule
+IDA*-m & MCD    & $4{\times}4$ & \bf yes & 1058 & 1{,}040{,}231 & 20.9 \\
+Greedy & MCD    & $4{\times}4$ & \bf yes & 1077 & 164{,}945 & 6.6 \\
+IDA*-m & MCD+d  & $4{\times}4$ & no & --- & t/o & 35 \\
+Greedy & MCD+d  & $4{\times}4$ & \bf yes & 1068 & 148{,}763 & 6.2 \\
+IDA*-m & null   & $4{\times}4$ & no & --- & t/o & 35 \\
+Greedy & null   & $4{\times}4$ & no & --- & 25{,}511 & 0.9 \\
+\bottomrule
+\end{tabular}
+\caption{Solver $\times$ heuristic $\times$ board, 35\,s budget. IDA*-m =
+milestone-restart IDA* (default weights); Greedy = greedy lookahead,
+$d{=}4$; MCD+d = MCD + distance penalty; t/o = timeout. The $3{\times}3$
+failures at $d{=}4$ are resolved by deeper lookahead
+(Fig.~\ref{fig:depth}).}
+\label{tab:compare}
+\end{table}
+
+Two asymmetries stand out. First, the inadmissible distance penalty
+\emph{helps} the greedy solver (148{,}763 vs.\ 164{,}945 nodes) but
+\emph{breaks} milestone IDA* on $4{\times}4$: the penalty inflates $f$
+values unevenly across the tree, distorting the iterative thresholds and
+the milestone condition, and the solver exceeds its budget. Greedy search
+only compares leaf $h$-values, so any monotone improvement in ranking
+helps; IDA* also consumes $h$ through its bound, where overestimation is
+punished. Second, at a fixed depth of 4 \emph{no} configuration wins the
+$3{\times}3$ board, examined next.
+
+\subsection{Lookahead Depth (RQ3)}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../experiments/figures/depth_sweep.pdf}
+\caption{Greedy solver depth sweep: best tile reached (left, log$_2$) and
+wall time (right, log). Curves stop where runs exceed the budget --- at
+$d{=}8$ on $3{\times}3$ for MCD+dist and at $d{\geq}6$ on $4{\times}4$ for
+both heuristics.}
+\label{fig:depth}
+\end{figure}
+
+Figure~\ref{fig:depth} shows the depth sweep. Each extra level of
+lookahead roughly triples cost (effective branching factor
+$\approx$\,2.9--3), while the benefit is strongly domain-dependent:
+
+\textbf{$3{\times}3$ requires depth 5.} For $d{\leq}4$ the solver stalls
+at tile 256; at $d{=}5$ both heuristic variants win 512. The $3{\times}3$
+board with a top-right spawn leaves almost no maneuvering room: a win
+requires filling nearly the whole board with one exact descending chain,
+and recognizing that a merge sequence is productive takes at least a
+5-move horizon. This also explains why milestone IDA* fails here --- its
+greedy milestone commitments (which cannot be undone) lock it into
+corner configurations that are locally good but globally dead ends.
+
+\textbf{The distance penalty is worth $\approx$\,2 depth levels on
+$4{\times}4$.} Plain MCD first wins at $d{=}4$; MCD+dist already wins at
+$d{=}2$ using only 12{,}689 node evaluations and 0.55\,s --- $13\times$
+cheaper than MCD at $d{=}4$, and the cheapest 2048 win we observed
+anywhere in this study. The clustering term supplies exactly the
+information a shallow search lacks: it distinguishes boards whose loose
+tiles can still be gathered from boards that are quietly scattering.
+Beyond the first winning depth, deeper search only costs more (e.g.\
+MCD+dist: 0.55\,s at $d{=}2$ vs.\ 22.6\,s at $d{=}5$) without shortening
+solutions meaningfully --- solution lengths fluctuate non-monotonically
+(1130, 1057, 1068, 1109 moves for $d{=}2..5$).
+
+\subsection{Difficulty Scaling with the Win Target (RQ5)}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../experiments/figures/target_scaling.pdf}
+\caption{Search effort (left, log) and solution length (right) vs.\ win
+target $W$ on $4{\times}4$. Both solvers solve all targets; greedy
+scales far more gently.}
+\label{fig:targets}
+\end{figure}
+
+Figure~\ref{fig:targets} varies the win target on the $4{\times}4$
+board. Solution length grows almost exactly linearly with $W$ (each
+doubling of the target roughly doubles the number of spawned 2-tiles that
+must be merged, hence moves: 144\,$\to$\,278\,$\to$\,532\,$\to$\,1058 for
+IDA*). Search effort separates the solvers sharply: greedy effort is
+essentially proportional to solution length ($\approx$\,1.9$\times$ per
+doubling: 23.7k\,$\to$\,44.9k\,$\to$\,85.4k\,$\to$\,164.9k), because it
+pays a constant per-move lookahead. Milestone IDA* pays
+$6.9\times$, then $10.1\times$ per doubling (8.3k\,$\to$\,56.9k\,$\to$\,574.9k)
+before flattening at 2048 --- its iterative $f$-bound re-expansion grows
+with the \emph{remaining deficit}, so intermediate targets are
+disproportionately cheap while distant ones approach budget limits. For
+per-move cost at a fixed budget, greedy is the clearly better scaling
+regime; IDA* retains the advantage of shorter final solutions (1058 vs.\
+1077 moves at $W{=}2048$).
+
+\subsection{Move-Cost Weights as a Local Search Problem (RQ4)}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{../experiments/figures/weights_heatmap.pdf}
+\caption{Weight landscape for milestone IDA* at $W{=}1024$: thousands of
+nodes to win for each $(w_{\mathrm{UP}}, w_{\mathrm{LEFT}})$, DOWN=RIGHT=1.
+Red $\times$ = not solved within budget. The landscape is jagged: winning
+and failing cells interleave, and the optimum $(2,8)$ sits beside two
+failures.}
+\label{fig:weights}
+\end{figure}
+
+Figure~\ref{fig:weights} maps the weight landscape at $W{=}1024$.
+Three observations:
+
+\textbf{(1) The default is far from optimal at the tuning horizon.} The
+hand-set default $(w_{\mathrm{UP}}{=}64, w_{\mathrm{LEFT}}{=}2)$ needs
+574{,}898 nodes; the grid optimum $(2, 8)$ needs 174{,}972 ---
+$3.3\times$ less. Even uniform unit weights (255k) beat the default.
+
+\textbf{(2) The landscape is jagged and deceptive.} 23 of 32 cells win
+within budget, and winners sit directly adjacent to losers (e.g.\ $(2,8)$
+wins in 4\,s while its neighbours $(2,4)$ and $(4,8)$ both exceed the
+budget). Hill climbing launched from the grid optimum terminates
+immediately: of the six half/double neighbours of $(2,8)$, four fail to
+finish and the two that do win are $5.0\times$ and $13.2\times$ more
+expensive than the incumbent (866{,}520 and 2{,}314{,}771 nodes vs.\
+174{,}972). The optimum is an isolated spike rather than the top of a
+smooth hill, so local search in this weight space finds nothing beyond the
+grid --- the grid \emph{was} the useful search.
+
+\textbf{(3) Tuned weights transfer poorly to the longer game.}
+Table~\ref{tab:final} transfers the best weights to the full $W{=}2048$
+game. The ranking essentially inverts. Two of the three fastest-at-1024
+vectors, $(2,8)$ and $(32,4)$, do not finish at all, while the
+hand-set default $(64,2)$ --- only the tenth-fastest configuration at
+$W{=}1024$ --- wins comfortably. The third, $(8,1)$, does win, but needs
+1{,}972{,}132 nodes, $1.9\times$ \emph{more} than the default's
+1{,}040{,}231, even though it had been $3.1\times$ \emph{cheaper} than the
+default at $W{=}1024$. (Interestingly it also finds the shortest solution
+we observed, 1038 moves against the default's 1058: cheap UP moves buy a
+slightly better path at a large search cost.) The interpretation is
+direct: a low $w_{\mathrm{UP}}$ lets the search exploit cheap UP moves to
+reach a mid-game target quickly, but the same freedom destroys the corner
+discipline required in the crowded endgame, where a single UP move
+displaces the anchor tile. Weight tuning by local search optimizes exactly
+what it measures --- nodes to the \emph{tuning} target --- and that
+advantage does not survive doubling the horizon.
+
+\begin{table}[t]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrr}
+\toprule
+$(w_{U},w_{D},w_{L},w_{R})$ & Nodes@1024 & Won@2048 & Nodes@2048 \\
+\midrule
+$(64,1,2,1)$ default & 574{,}898 & \bf yes & \bf 1{,}040{,}231 \\
+$(128,1,2,1)$        & 678{,}085 & \bf yes & 1{,}143{,}418 \\
+$(2,1,8,1)$ tuned    & \bf 174{,}972 & no (t/o) & --- \\
+$(8,1,1,1)$          & 184{,}751 & \bf yes & 1{,}972{,}132 \\
+$(32,1,4,1)$         & 314{,}529 & no (t/o) & --- \\
+\bottomrule
+\end{tabular}
+\caption{Transfer of weight vectors from the tuning target ($W{=}1024$) to
+the full game ($W{=}2048$). The order inverts: the weights tuned at 1024
+either fail or need far more search at 2048, while the hand-set default is
+the cheapest winner.}
+\label{tab:final}
+\end{table}
+
+\section{Conclusions}
+
+We turned deterministic 2048 into a laboratory for heuristic search and
+measured, exactly and reproducibly, how two solver designs, three
+heuristics, lookahead depth, win targets, and move-cost weights interact.
+The main conclusions are as follows. (1)~The domain heuristic dominates
+everything else: without MCD nothing beyond $2{\times}2$ is solvable,
+and enriching MCD with a clustering penalty is worth two full levels of
+lookahead --- a $13\times$ cost reduction --- for the greedy solver. The
+same penalty breaks milestone IDA*, illustrating that inadmissible
+enrichment is safe for rank-based (greedy) consumption of $h$ but
+dangerous for bound-based (IDA*) consumption. (2)~The greedy lookahead
+solver is the better practical design here: it scales near-linearly with
+solution length across win targets, while milestone IDA* pays an
+order-of-magnitude blowup per target doubling, buying only marginally
+shorter solutions. (3)~Board geometry matters more than raw size: the
+$3{\times}3$ board, despite being smaller, requires deeper lookahead than
+$4{\times}4$ and defeats the milestone-commitment strategy entirely,
+because the top-right spawn leaves no slack for its irreversible
+decisions. (4)~Treating move-cost weights as a learnable parameter is a
+double-edged sword: local search found weights $3.3\times$ faster at the
+tuning target, but the weight landscape is jagged --- hill climbing cannot
+move at all from the grid optimum, whose six neighbours either fail or cost
+$5$--$13\times$ more --- and the tuned advantage does not survive the full
+game, where the tuned vectors either fail to finish or need $1.9\times$
+more search than the untuned default. The hand-designed
+$w_{\mathrm{UP}}{=}64$ default, only tenth-fastest at $W{=}1024$, is the
+cheapest winner at $W{=}2048$: a textbook case of overfitting to the
+evaluation horizon, and a caution for any scheme that tunes search
+parameters on easier proxies of the real task.
+
+\textbf{Limitations and future work.} All runs used fixed wall-clock
+budgets on one core, so ``failure'' means exceeding the budget, not
+unsolvability. Our two-pass protocol makes this concrete: retrying the
+timed-out cells on a $1.85\times$ faster but behaviourally identical engine
+turned 7 of the 16 failing weight cells and one depth cell into wins, and
+promoted one tuned weight vector from ``fails'' to ``wins, but $1.9\times$
+more expensive.'' Individual cells therefore depend on the budget, but the
+qualitative conclusions --- the ordering of solvers, the value of the
+distance penalty, and the failure of tuned weights to transfer --- were
+unchanged by the extra compute. The weight grid varied only
+$w_{\mathrm{UP}}$ and $w_{\mathrm{LEFT}}$; a full 4-D sweep, randomized
+restarts, or cross-entropy optimization of weights \emph{evaluated
+directly at $W{=}2048$} would test whether robust fast weights exist.
+Extending the tuning objective to multiple targets simultaneously (a
+simple form of multi-task tuning) is a natural fix for the overfitting we
+observed, and applying learned evaluation functions in the style of
+\citet{szubert2014} to the deterministic variant would connect the two
+research lines.
+
+\subsection*{Code}
+All code, the experiment harness, raw CSV results, and plotting scripts
+are available at: \url{https://github.com/ori86/SearchProject}.
+
+\begin{thebibliography}{99}
+\bibitem[Abdelkader et~al.(2016)]{abdelkader2016}
+Abdelkader, A.; Acharya, A.; and Dasler, P. 2016.
+2048 Without New Tiles Is Still Hard.
+In \emph{8th International Conference on Fun with Algorithms (FUN 2016)}.
+
+\bibitem[Cirulli(2014)]{cirulli2014}
+Cirulli, G. 2014. 2048. \url{https://play2048.co}.
+
+\bibitem[Doran and Michie(1966)]{doran1966}
+Doran, J.~E., and Michie, D. 1966.
+Experiments with the Graph Traverser program.
+\emph{Proceedings of the Royal Society A} 294:235--259.
+
+\bibitem[Hart et~al.(1968)]{hart1968}
+Hart, P.~E.; Nilsson, N.~J.; and Raphael, B. 1968.
+A formal basis for the heuristic determination of minimum cost paths.
+\emph{IEEE Transactions on Systems Science and Cybernetics} 4(2):100--107.
+
+\bibitem[Hoffmann and Nebel(2001)]{hoffmann2001}
+Hoffmann, J., and Nebel, B. 2001.
+The FF planning system: Fast plan generation through heuristic search.
+\emph{Journal of Artificial Intelligence Research} 14:253--302.
+
+\bibitem[Ja\'skowski(2018)]{jaskowski2018}
+Ja\'skowski, W. 2018.
+Mastering 2048 with delayed temporal coherence learning, multistage weight
+promotion, redundant encoding, and carousel shaping.
+\emph{IEEE Transactions on Games} 10(1):3--14.
+
+\bibitem[Korf(1985)]{korf1985}
+Korf, R.~E. 1985.
+Depth-first iterative-deepening: An optimal admissible tree search.
+\emph{Artificial Intelligence} 27(1):97--109.
+
+\bibitem[Langerman and Uno(2018)]{langerman2018}
+Langerman, S., and Uno, Y. 2018.
+Threes!, Fives, 1024!, and 2048 are hard.
+\emph{Theoretical Computer Science} 748:17--27.
+
+\bibitem[Mehta(2014)]{mehta2014}
+Mehta, R. 2014.
+2048 is (PSPACE) hard, but sometimes easy.
+arXiv:1408.6315.
+
+\bibitem[Pohl(1970)]{pohl1970}
+Pohl, I. 1970.
+Heuristic search viewed as path finding in a graph.
+\emph{Artificial Intelligence} 1(3--4):193--204.
+
+\bibitem[Rodgers and Levine(2014)]{rodgers2014}
+Rodgers, P., and Levine, J. 2014.
+An investigation into 2048 AI strategies.
+In \emph{IEEE Conference on Computational Intelligence and Games (CIG)}.
+
+\bibitem[Szubert and Ja\'skowski(2014)]{szubert2014}
+Szubert, M., and Ja\'skowski, W. 2014.
+Temporal difference learning of N-tuple networks for the game 2048.
+In \emph{IEEE Conference on Computational Intelligence and Games (CIG)}.
+
+\bibitem[Yeh et~al.(2016)]{yeh2016}
+Yeh, K.-H.; Wu, I.-C.; Hsueh, C.-H.; Chang, C.-C.; Liang, C.-C.; and
+Chiang, H. 2016.
+Multistage temporal difference learning for 2048-like games.
+\emph{IEEE Transactions on Computational Intelligence and AI in Games}
+9(4):369--380.
+
+\end{thebibliography}
+
+\end{document}

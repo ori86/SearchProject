@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+report/*.aux
+report/*.log
+report/*.out
+experiments/results/*.log
+experiments/results/probe2.txt

@@ -2,3 +2,6 @@ solver,heuristic,size,win_tile,depth,weights,won,moves,final_score,best_tile,h_c
 solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 2, ""LEFT"": 8, ""RIGHT"": 1}",0,0,0,0,-1,20,timeout
 solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 16, ""RIGHT"": 1}",0,0,0,0,-1,20,timeout
 solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 8, ""RIGHT"": 2}",0,0,0,0,-1,20,timeout
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 16, ""RIGHT"": 1}",1,536,9352,1024,2314771,31.631,ok
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 2, ""LEFT"": 8, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,mcd,4,1024,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 8, ""RIGHT"": 2}",0,0,0,0,-1,36,timeout

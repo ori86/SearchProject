@@ -31,3 +31,11 @@ solve_greedy_h,mcd_dist,4,2048,5,,1,1109,21120,2048,537445,22.612,ok
 solve_greedy_h,mcd_dist,4,2048,6,,0,0,0,0,-1,35,timeout
 solve_greedy_h,mcd_dist,4,2048,7,,0,0,0,0,-1,35,timeout
 solve_greedy_h,mcd_dist,4,2048,8,,0,0,0,0,-1,35,timeout
+solve_greedy_h,mcd,3,512,8,,1,277,4180,512,1347404,23.25,ok
+solve_greedy_h,mcd_dist,3,512,8,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd,4,2048,6,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd,4,2048,7,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd,4,2048,8,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd_dist,4,2048,7,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd_dist,4,2048,6,,0,0,0,0,-1,36,timeout
+solve_greedy_h,mcd_dist,4,2048,8,,0,0,0,0,-1,36,timeout

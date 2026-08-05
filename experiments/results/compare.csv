@@ -17,3 +17,10 @@ solve_det,mcd_dist,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}
 solve_greedy_h,mcd_dist,4,2048,4,,1,1068,20724,2048,148763,6.216,ok
 solve_det,null,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,35,timeout
 solve_greedy_h,null,4,2048,4,,0,187,1676,128,25511,0.928,ok
+solve_det,mcd_dist,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,null,3,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,mcd_dist,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,null,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,null,3,512,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,mcd_dist,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,null,4,2048,,"{""UP"": 64, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout

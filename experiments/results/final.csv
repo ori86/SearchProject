@@ -4,3 +4,6 @@ solve_det,mcd,4,2048,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 8, ""RIGHT"": 1}",0,0,
 solve_det,mcd,4,2048,,"{""UP"": 8, ""DOWN"": 1, ""LEFT"": 1, ""RIGHT"": 1}",0,0,0,0,-1,40,timeout
 solve_det,mcd,4,2048,,"{""UP"": 32, ""DOWN"": 1, ""LEFT"": 4, ""RIGHT"": 1}",0,0,0,0,-1,40,timeout
 solve_det,mcd,4,2048,,"{""UP"": 128, ""DOWN"": 1, ""LEFT"": 2, ""RIGHT"": 1}",1,1058,20680,2048,1143418,23.35,ok
+solve_det,mcd,4,2048,,"{""UP"": 2, ""DOWN"": 1, ""LEFT"": 8, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout
+solve_det,mcd,4,2048,,"{""UP"": 8, ""DOWN"": 1, ""LEFT"": 1, ""RIGHT"": 1}",1,1038,20520,2048,1972132,25.144,ok
+solve_det,mcd,4,2048,,"{""UP"": 32, ""DOWN"": 1, ""LEFT"": 4, ""RIGHT"": 1}",0,0,0,0,-1,36,timeout

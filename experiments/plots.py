@@ -17,9 +17,9 @@ plt.rcParams.update({"font.size": 8, "figure.dpi": 150})
 KEY = ["solver", "heuristic", "size", "win_tile", "depth", "weights"]
 
 def load(name):
-    df = pd.read_csv(os.path.join(RES, f"{name}.csv"))
-    df["weights"] = df["weights"].fillna("")
-    df["depth"] = df["depth"].fillna(-1)
+    df = pd.read_csv(os.path.join(RES, f"{name}.csv"), keep_default_na=False)  # "null" is a heuristic name
+    
+    df["depth"] = pd.to_numeric(df["depth"], errors="coerce").fillna(-1)
     return df.drop_duplicates(subset=KEY, keep="last")
 
 

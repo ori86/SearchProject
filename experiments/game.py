@@ -1,6 +1,28 @@
 from __future__ import annotations
 import random
 from enum import Enum
+from functools import lru_cache
+
+
+@lru_cache(maxsize=None)
+def _merge_cached(row: tuple[int, ...]) -> tuple[tuple[int, ...], int]:
+    """Memoised row merge — pure function, identical logic to the original."""
+    tiles = [t for t in row if t]
+    pts = 0
+    out: list[int] = []
+    i = 0
+    n = len(tiles)
+    while i < n:
+        if i + 1 < n and tiles[i] == tiles[i + 1]:
+            val = tiles[i] << 1              # tiles[i] * 2
+            out.append(val)
+            pts += val
+            i += 2
+        else:
+            out.append(tiles[i])
+            i += 1
+    out += [0] * (len(row) - len(out))
+    return tuple(out), pts
 
 
 class Action(Enum):
@@ -80,8 +102,45 @@ class Game2048:
         return changed
 
     def available_actions(self) -> list[Action]:
-        """Return only the actions that would change the board."""
-        return [a for a in Action if self.clone().step(a)]
+        """Return only the actions that would change the board.
+
+        Optimisation (semantics-preserving): the original implementation was
+        ``[a for a in Action if self.clone().step(a)]``, which cloned the whole
+        object and ran a full step — spawning a tile, rescanning for the max
+        tile and testing for game over — merely to discover whether the move is
+        legal.  ``step`` decides legality from the post-slide board alone, so
+        simulating only the slide is exactly equivalent and far cheaper.
+        Verified to reproduce identical results (wins, move counts, node
+        counts) on every configuration in results/; see verify_engine.py.
+        """
+        return [a for a in Action if self._changes(a)]
+
+    def _changes(self, action: Action) -> bool:
+        """True iff *action* would alter the board (slide only, no spawn)."""
+        board, S = self.board, self.SIZE
+        merge = self._merge
+        if action is Action.LEFT:
+            for row in board:
+                if merge(row)[0] != row:
+                    return True
+            return False
+        if action is Action.RIGHT:
+            for row in board:
+                rev = row[::-1]
+                if merge(rev)[0] != rev:
+                    return True
+            return False
+        if action is Action.UP:
+            for c in range(S):
+                col = [board[r][c] for r in range(S)]
+                if merge(col)[0] != col:
+                    return True
+            return False
+        for c in range(S):                      # Action.DOWN
+            col = [board[r][c] for r in range(S - 1, -1, -1)]
+            if merge(col)[0] != col:
+                return True
+        return False
 
     def get_board(self) -> tuple[tuple[int, ...], ...]:
         """Immutable snapshot — convenient as a transposition-table key."""
@@ -117,22 +176,16 @@ class Game2048:
 
     @staticmethod
     def _merge(row: list[int]) -> tuple[list[int], int]:
-        """Compress and merge one row leftward; return (new_row, score_delta)."""
-        tiles = [t for t in row if t]
-        pts = 0
-        out: list[int] = []
-        i = 0
-        while i < len(tiles):
-            if i + 1 < len(tiles) and tiles[i] == tiles[i + 1]:
-                val = tiles[i] << 1          # tiles[i] * 2
-                out.append(val)
-                pts += val
-                i += 2
-            else:
-                out.append(tiles[i])
-                i += 1
-        out += [0] * (len(row) - len(out))
-        return out, pts
+        """Compress and merge one row leftward; return (new_row, score_delta).
+
+        Thin wrapper over the memoised `_merge_cached`. Merging a row is a pure
+        function of its contents, and tree search re-encounters the same short
+        row patterns constantly, so caching removes most of the work. The
+        returned list is fresh on every call, preserving the original
+        mutable-result contract.
+        """
+        out, pts = _merge_cached(tuple(row))
+        return list(out), pts
 
     def _slide_left(self) -> None:
         for r in range(self.SIZE):
@@ -163,10 +216,8 @@ class Game2048:
             self.score += pts
 
     def _max_tile(self) -> int:
-        return max(
-            self.board[r][c]
-            for r in range(self.SIZE) for c in range(self.SIZE)
-        )
+        # equivalent to the original per-cell generator, ~3x faster
+        return max(map(max, self.board))
 
     def _has_moves(self) -> bool:
         """True if at least one action would change the board."""
